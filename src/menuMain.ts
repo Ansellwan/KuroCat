@@ -60,6 +60,7 @@ import {
   isInlineTextInputFocused,
   isOpen2DOnlySkinId,
   isOpenCharacterSkinId,
+  refreshInlineAccCount,
   setInlineWardrobeState,
   syncInlineWardrobe,
 } from './menuInlineWardrobe';
@@ -2601,6 +2602,10 @@ function syncInteractCollapseUI(): void {
     styleSummaryPillEl.classList.toggle('hidden', !interactCollapsed.style || extras.length === 0);
   }
 
+  // Issue #340: the 饰品装扮 badge counts worn Plaza items only — keep it in
+  // sync with worn native gear (collar/headset/crowns/santa hat/scarf) too.
+  refreshInlineAccCount();
+
   if (displaySummaryPillEl) {
     const isNonCatNow = isNonCatBreedId(settings.catBreed);
     const dimLabel = isNonCatNow
@@ -4752,6 +4757,22 @@ async function bootstrap(): Promise<void> {
     isTauri: () => inTauriMode,
     getCatBreed: () => settings.catBreed || 'black',
     getRenderMode: () => (settings.renderMode === '2d' ? '2d' : '3d'),
+    getWornNativeAccessoryCount: () => {
+      // Mirrors the styleSummaryPill extras in syncInteractCollapseUI(): one
+      // increment per worn native accessory, respecting breed restrictions.
+      const isNonCat = isNonCatBreedId(settings.catBreed);
+      let worn = 0;
+      if (!isNonCat) {
+        if (settings.collarColor && settings.collarColor !== 'none') worn++;
+        if (settings.headphoneMode === 'on') worn++;
+      }
+      if (fishingState.twinCrownUnlocked && fishingState.wearTwinCrown) worn++;
+      else if (fishingState.diamondCrownUnlocked && fishingState.wearDiamondCrown) worn++;
+      else if (fishingState.crownUnlocked && fishingState.wearCrown) worn++;
+      if (knittingState.santaHatUnlocked && knittingState.wearSantaHat) worn++;
+      if (!isNonCat && knittingState.christmasScarfUnlocked && knittingState.wearChristmasScarf) worn++;
+      return worn;
+    },
     onAppliedSkin: (nextSettings, nextWardrobe) => {
       if (nextSettings && typeof nextSettings === 'object') {
         settings = nextSettings as AppSettings;

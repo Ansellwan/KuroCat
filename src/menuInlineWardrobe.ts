@@ -65,6 +65,12 @@ export interface InlineWardrobeHost {
   isTauri: () => boolean;
   getCatBreed: () => string;
   getRenderMode: () => '2d' | '3d';
+  /**
+   * Number of native (non-Plaza) accessories currently worn by the active
+   * breed: collar, always-on headset, crowns, knitted Santa Hat and the
+   * Christmas Scarf (cats only). Used by the accessory badge (issue #340).
+   */
+  getWornNativeAccessoryCount?: () => number;
   onAppliedSkin?: (nextSettings: unknown, nextWardrobe: WardrobeState) => void;
   onRefreshRequested?: () => Promise<void>;
   onRevealImportedSkins?: (opts?: { pinnedFirst?: boolean }) => void;
@@ -974,12 +980,50 @@ function renderImportedSkins(): void {
   }
 }
 
+/**
+ * Issue #340: the 饰品装扮 badge used to count compatible imported (Plaza)
+ * accessories only, ignoring worn native gear (collar, headset, crowns,
+ * knitted Santa Hat, Christmas Scarf). Pets wearing festive gear therefore
+ * showed a count lower than reality, and Naiwa — whose compatible Plaza list
+ * can be empty while it wears its knitted Santa Hat — showed 0.
+ * The badge now shows how many accessories are currently worn for the active
+ * breed: worn native gear + worn Plaza accessories.
+ */
+function renderAccCountBadge(): void {
+  const breedId = host?.getCatBreed();
+  const wornNative = host?.getWornNativeAccessoryCount?.() ?? 0;
+  let wornPlaza = 0;
+  if (supportsAnyPlazaAccessories(breedId)) {
+    const dim = getActiveDim();
+    wornPlaza = (wardrobe.importedAccessories || []).filter(
+      (item) =>
+        accessoryMatchesDim(item, dim) &&
+        isPlazaAccessorySlotSupportedForBreed(breedId, item.slot) &&
+        isAccessoryWorn(item),
+    ).length;
+  }
+  const wornTotal = wornNative + wornPlaza;
+  if (accCountEl) {
+    accCountEl.textContent = String(wornTotal);
+    accCountEl.classList.toggle('hidden', wornTotal === 0);
+  }
+}
+
+/**
+ * Refresh only the accessory badge — native-gear toggles and breed switches
+ * go through syncInteractCollapseUI() and do not re-run the full accessory
+ * render.
+ */
+export function refreshInlineAccCount(): void {
+  renderAccCountBadge();
+}
+
 function renderInlineAccessories(): void {
   const breedId = host?.getCatBreed();
-  noncatGearNoteEl?.classList.toggle('hidden', breedId !== 'dafeiyu');
+  noncatGearNoteEl?.classList.toggle('hidden', !isNonCatBreedId(breedId));
   if (!supportsAnyPlazaAccessories(breedId)) {
     plazaAccSectionEl?.classList.add('hidden');
-    accCountEl?.classList.add('hidden');
+    renderAccCountBadge();
     if (accSubtabPlazaCountEl) accSubtabPlazaCountEl.textContent = '0';
     accWornSummaryEl?.classList.add('hidden');
     btnAccClearEl?.classList.add('hidden');
@@ -993,10 +1037,7 @@ function renderInlineAccessories(): void {
   );
   const hasItems = items.length > 0;
   plazaAccSectionEl?.classList.remove('is-collapsed');
-  if (accCountEl) {
-    accCountEl.textContent = String(items.length);
-    accCountEl.classList.toggle('hidden', !hasItems);
-  }
+  renderAccCountBadge();
   if (accSubtabPlazaCountEl) accSubtabPlazaCountEl.textContent = String(items.length);
   const wornCount = items.filter((item) => isAccessoryWorn(item)).length;
   if (accWornSummaryEl) {
