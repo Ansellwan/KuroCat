@@ -50,6 +50,7 @@ import {
 } from './skillDockPrefs';
 import { DEFAULT_TAIL_KEY_IDS, type KeyboardOrientation, type TailKeyMode } from './tailKeyTypes';
 import { DEFAULT_BUILTIN_CATS, isNonCatBreedId, type CatSkinConfig } from './catSkins';
+import { countWornNativeAccessories } from './accessoryBadgeCount';
 import {
   getCompatiblePlazaAccessoryCount,
   getImportedNonPinnedSkinCount,
@@ -2602,8 +2603,8 @@ function syncInteractCollapseUI(): void {
     styleSummaryPillEl.classList.toggle('hidden', !interactCollapsed.style || extras.length === 0);
   }
 
-  // Issue #340: the 饰品装扮 badge counts worn Plaza items only — keep it in
-  // sync with worn native gear (collar/headset/crowns/santa hat/scarf) too.
+  // Issue #340: keep the 饰品装扮 worn-count badge in sync whenever native gear
+  // (collar/headset/crowns/santa hat/scarf) or breed changes.
   refreshInlineAccCount();
 
   if (displaySummaryPillEl) {
@@ -4757,22 +4758,22 @@ async function bootstrap(): Promise<void> {
     isTauri: () => inTauriMode,
     getCatBreed: () => settings.catBreed || 'black',
     getRenderMode: () => (settings.renderMode === '2d' ? '2d' : '3d'),
-    getWornNativeAccessoryCount: () => {
-      // Mirrors the styleSummaryPill extras in syncInteractCollapseUI(): one
-      // increment per worn native accessory, respecting breed restrictions.
-      const isNonCat = isNonCatBreedId(settings.catBreed);
-      let worn = 0;
-      if (!isNonCat) {
-        if (settings.collarColor && settings.collarColor !== 'none') worn++;
-        if (settings.headphoneMode === 'on') worn++;
-      }
-      if (fishingState.twinCrownUnlocked && fishingState.wearTwinCrown) worn++;
-      else if (fishingState.diamondCrownUnlocked && fishingState.wearDiamondCrown) worn++;
-      else if (fishingState.crownUnlocked && fishingState.wearCrown) worn++;
-      if (knittingState.santaHatUnlocked && knittingState.wearSantaHat) worn++;
-      if (!isNonCat && knittingState.christmasScarfUnlocked && knittingState.wearChristmasScarf) worn++;
-      return worn;
-    },
+    getWornNativeAccessoryCount: () =>
+      countWornNativeAccessories({
+        catBreed: settings.catBreed,
+        collarColor: settings.collarColor,
+        headphoneMode: settings.headphoneMode,
+        crownUnlocked: fishingState.crownUnlocked,
+        wearCrown: fishingState.wearCrown,
+        diamondCrownUnlocked: fishingState.diamondCrownUnlocked,
+        wearDiamondCrown: fishingState.wearDiamondCrown,
+        twinCrownUnlocked: fishingState.twinCrownUnlocked,
+        wearTwinCrown: fishingState.wearTwinCrown,
+        santaHatUnlocked: knittingState.santaHatUnlocked,
+        wearSantaHat: knittingState.wearSantaHat,
+        christmasScarfUnlocked: knittingState.christmasScarfUnlocked,
+        wearChristmasScarf: knittingState.wearChristmasScarf,
+      }),
     onAppliedSkin: (nextSettings, nextWardrobe) => {
       if (nextSettings && typeof nextSettings === 'object') {
         settings = nextSettings as AppSettings;

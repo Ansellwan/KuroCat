@@ -6,6 +6,7 @@ import {
   isPlazaAccessorySlotSupportedForBreed,
   supportsAnyPlazaAccessories,
 } from './catSkins';
+import { computeWornAccessoryBadgeCount } from './accessoryBadgeCount';
 import {
   DEFAULT_PLAZA_BASE_URL,
   normalizePlazaBaseUrl,
@@ -992,20 +993,25 @@ function renderImportedSkins(): void {
 function renderAccCountBadge(): void {
   const breedId = host?.getCatBreed();
   const wornNative = host?.getWornNativeAccessoryCount?.() ?? 0;
-  let wornPlaza = 0;
-  if (supportsAnyPlazaAccessories(breedId)) {
-    const dim = getActiveDim();
-    wornPlaza = (wardrobe.importedAccessories || []).filter(
-      (item) =>
-        accessoryMatchesDim(item, dim) &&
-        isPlazaAccessorySlotSupportedForBreed(breedId, item.slot) &&
-        isAccessoryWorn(item),
-    ).length;
-  }
-  const wornTotal = wornNative + wornPlaza;
+  const dim = getActiveDim();
+  const wornTotal = computeWornAccessoryBadgeCount(
+    breedId,
+    wornNative,
+    (wardrobe.importedAccessories || []).map((item) => ({
+      slot: item.slot,
+      matchesDim: accessoryMatchesDim(item, dim),
+      worn: isAccessoryWorn(item),
+    })),
+  );
   if (accCountEl) {
     accCountEl.textContent = String(wornTotal);
     accCountEl.classList.toggle('hidden', wornTotal === 0);
+  }
+  // Keep the legacy Plaza-only summary pill hidden so the header row never
+  // shows a contradictory or redundant count beside #inline-acc-count.
+  if (accWornSummaryEl) {
+    accWornSummaryEl.textContent = '';
+    accWornSummaryEl.classList.add('hidden');
   }
 }
 
@@ -1025,7 +1031,6 @@ function renderInlineAccessories(): void {
     plazaAccSectionEl?.classList.add('hidden');
     renderAccCountBadge();
     if (accSubtabPlazaCountEl) accSubtabPlazaCountEl.textContent = '0';
-    accWornSummaryEl?.classList.add('hidden');
     btnAccClearEl?.classList.add('hidden');
     adjDockEl?.classList.add('hidden');
     return;
@@ -1039,11 +1044,6 @@ function renderInlineAccessories(): void {
   plazaAccSectionEl?.classList.remove('is-collapsed');
   renderAccCountBadge();
   if (accSubtabPlazaCountEl) accSubtabPlazaCountEl.textContent = String(items.length);
-  const wornCount = items.filter((item) => isAccessoryWorn(item)).length;
-  if (accWornSummaryEl) {
-    accWornSummaryEl.textContent = wornCount > 0 ? t('menu.inline_acc_worn_count', { count: wornCount }) : '';
-    accWornSummaryEl.classList.toggle('hidden', wornCount === 0);
-  }
   btnAccClearEl?.classList.toggle('hidden', !hasItems || !hasAnyActivePlazaAccessory());
   accEmptyEl?.classList.add('hidden');
   accListEl?.classList.toggle('hidden', !hasItems);
